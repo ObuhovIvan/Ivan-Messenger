@@ -9,7 +9,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS
-    Quick QuickControls2 Qml Network Sql
+    Quick QuickControls2 Qml Network Sql Concurrent Gui
 )
 
 set(CLIENT_SOURCES
@@ -22,6 +22,7 @@ set(CLIENT_SOURCES
     App/Appcontroller.cpp
     App/DialogManager.cpp
     App/FileCache.cpp
+    App/FileTransferManager.cpp
     App/Logging.cpp
 
     ViewModels/LoginViewModel.cpp
@@ -42,6 +43,7 @@ set(CLIENT_HEADERS
 
     App/DialogManager.h
     App/FileCache.h
+    App/FileTransferManager.h
 
     ViewModels/LoginViewModel.h
     ViewModels/SearchViewModel.h
@@ -70,6 +72,8 @@ target_link_libraries(client_core PUBLIC
     Qt6::Network
     Qt6::Qml
     Qt6::Sql
+    Qt6::Gui
+    Qt6::Concurrent
 )
 
 qt_add_executable(Client
