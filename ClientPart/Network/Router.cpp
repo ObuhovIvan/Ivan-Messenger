@@ -122,3 +122,25 @@ void Router::openDialogRequest(int64_t target_user_id) {
     std::string request = protocol::openDialogRequest(target_user_id);
     sendPacket(request);
 }
+
+void Router::fileUploadInitRequest(int64_t dialog_id, const std::string& filename, const std::string& mime_type,
+                                   MessageType kind, uint64_t size_bytes, const std::string& sha256) {
+    qCInfo(logRouter) << "Формирование запроса на загрузку файла:" << QString::fromStdString(filename)
+                      << "dialog_id:" << dialog_id << "размер:" << size_bytes;
+    sendPacket(protocol::fileUploadInitRequest(dialog_id, filename, mime_type, kind, size_bytes, sha256));
+}
+
+void Router::fileUploadStatusRequest(int64_t file_id) {
+    qCInfo(logRouter) << "Формирование запроса состояния загрузки. file_id:" << file_id;
+    sendPacket(protocol::fileUploadStatusRequest(file_id));
+}
+
+void Router::fileChunk(int64_t file_id, uint64_t offset, std::string_view bytes) {
+    qCDebug(logRouter) << "Формирование чанка файла. file_id:" << file_id << "offset:" << offset << "размер:" << bytes.size();
+    sendPacket(protocol::fileChunk(file_id, offset, bytes));
+}
+
+void Router::fileDownloadRequest(int64_t file_id, uint64_t offset) {
+    qCDebug(logRouter) << "Формирование запроса на скачивание. file_id:" << file_id << "offset:" << offset;
+    sendPacket(protocol::fileDownloadRequest(file_id, offset));
+}
