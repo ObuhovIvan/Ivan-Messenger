@@ -9,6 +9,9 @@
 #include "Handler.h"
 #include "Appcontroller.h"
 #include "DialogManager.h"
+#include "FileCache.h"
+#include "FileTransferManager.h"
+#include "VoiceRecorder.h"
 #include "LoginViewModel.h"
 #include "SearchViewModel.h"
 #include "Logging.h"
@@ -126,6 +129,8 @@ int main(int argc, char *argv[]) {
     qCInfo(logMain) << "Запуск приложения";
 
     QGuiApplication app(argc, argv);
+    QGuiApplication::setOrganizationName(QStringLiteral("IvanMessenger"));
+    QGuiApplication::setApplicationName(QStringLiteral("Client"));
 
     qCInfo(logMain) << "Создание компонентов приложения";
     auto state = std::make_unique<AppState>();
@@ -134,6 +139,9 @@ int main(int argc, char *argv[]) {
     auto client = std::make_unique<TCPClient>(state->getServerHost(), state->getServerPort(), router.get());
     auto dialogManager = std::make_unique<DialogManager>(handler.get(), state.get());
     auto appController = std::make_unique<AppController>(router.get(), state.get(), handler.get(), client.get(), dialogManager.get());
+    auto fileCache = std::make_unique<FileCache>();
+    auto fileTransfer = std::make_unique<FileTransferManager>(router.get(), handler.get(), state.get(), dialogManager.get(), fileCache.get());
+    auto voiceRecorder = std::make_unique<VoiceRecorder>();
 
     qCInfo(logMain) << "Настройка обработчика входящих сообщений";
     client->onMessage = [h = handler.get()](const std::string& msg) {
@@ -163,6 +171,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("searchViewModel", searchVM.get());
     engine.rootContext()->setContextProperty("appState", state.get());
     engine.rootContext()->setContextProperty("dialogManager", dialogManager.get());
+    engine.rootContext()->setContextProperty("fileTransfer", fileTransfer.get());
+    engine.rootContext()->setContextProperty("voiceRecorder", voiceRecorder.get());
 
     qCInfo(logMain) << "Загрузка главного QML файла";
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
