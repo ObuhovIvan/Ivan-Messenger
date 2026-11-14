@@ -201,6 +201,45 @@ TEST_F(DialogManagerTest, MessagesForQmlAreNewestFirstAndMarkMine) {
     EXPECT_FALSE(list[1].toMap()["isMine"].toBool());
 }
 
+TEST_F(DialogManagerTest, MessagesForQmlDescribeAttachments) {
+    Message photo = text(1, 15, 3, "");
+    photo.type = MessageType::Image;
+    photo.payload = MediaContent{.caption = "закат", .filename = "sea.jpg", .size_bytes = 2048, .file_id = 40, .mime_type = "image/jpeg"};
+    Message doc = text(2, 15, 3, "");
+    doc.type = MessageType::File;
+    doc.payload = MediaContent{.filename = "plan.pdf", .size_bytes = 4096, .file_id = 41, .mime_type = "application/pdf"};
+    Message voice = text(3, 15, 3, "");
+    voice.type = MessageType::Voice;
+    voice.payload = VoiceContent{.duration_sec = 7, .file_id = 42, .size_bytes = 512};
+    dm_.setHistory(15, {photo, doc, voice, text(4, 15, 3, "просто текст")});
+
+    const auto list = dm_.messagesForQml(15);
+
+    ASSERT_EQ(list.size(), 4);
+    const auto t = list[0].toMap();
+    EXPECT_EQ(t["kind"], "text");
+    EXPECT_EQ(t["messageText"], "просто текст");
+    EXPECT_EQ(t["fileId"].toLongLong(), 0);
+
+    const auto v = list[1].toMap();
+    EXPECT_EQ(v["kind"], "voice");
+    EXPECT_EQ(v["fileId"].toLongLong(), 42);
+    EXPECT_EQ(v["durationSec"].toInt(), 7);
+    EXPECT_EQ(v["messageText"], "");
+
+    const auto d = list[2].toMap();
+    EXPECT_EQ(d["kind"], "file");
+    EXPECT_EQ(d["fileName"], "plan.pdf");
+    EXPECT_EQ(d["fileSize"].toDouble(), 4096.0);
+    EXPECT_EQ(d["mimeType"], "application/pdf");
+
+    const auto p = list[3].toMap();
+    EXPECT_EQ(p["kind"], "image");
+    EXPECT_EQ(p["fileId"].toLongLong(), 40);
+    EXPECT_EQ(p["messageText"], "закат");
+    EXPECT_EQ(p.keys(), t.keys()) << "у всех элементов одинаковый набор ролей для ListModel";
+}
+
 TEST_F(DialogManagerTest, MessagesForUnknownDialogAreEmpty) {
     EXPECT_TRUE(dm_.messagesForQml(404).isEmpty());
 }
