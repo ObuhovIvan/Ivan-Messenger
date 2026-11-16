@@ -178,14 +178,17 @@ TEST_F(ClientHandlerTest, ResumeSessionReportsBothOutcomes) {
     EXPECT_FALSE(spy.at(1).at(0).toBool());
 }
 
-TEST_F(ClientHandlerTest, ResumeConnectionSignalsOnlySuccess) {
-    QSignalSpy spy(&handler_, &Handler::S_ResumeConnectionSuccess);
+TEST_F(ClientHandlerTest, ResumeConnectionSignalsSuccessAndFailureSeparately) {
+    QSignalSpy ok(&handler_, &Handler::S_ResumeConnectionSuccess);
+    QSignalSpy failed(&handler_, &Handler::S_ResumeConnectionFailed);
 
     receive(protocol::resumeConnectionResponse(false));
-    EXPECT_EQ(spy.count(), 0);
+    EXPECT_EQ(ok.count(), 0);
+    EXPECT_EQ(failed.count(), 1);
 
     receive(protocol::resumeConnectionResponse(true));
-    EXPECT_EQ(spy.count(), 1);
+    EXPECT_EQ(ok.count(), 1);
+    EXPECT_EQ(failed.count(), 1);
 }
 
 TEST_F(ClientHandlerTest, ServerErrorDoesNotEmitBusinessSignals) {

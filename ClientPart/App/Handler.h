@@ -48,6 +48,7 @@ signals:
     void S_DialogsLoaded(const std::vector<MetaDialog_Client>& dialogs);
 
     void S_ResumeConnectionSuccess();
+    void S_ResumeConnectionFailed();
     void S_ResumeSessionResponse(const bool success, const std::string& token);
 
     void S_DialogOpened(bool success, int64_t dialog_id, const User& peer, const std::vector<Message>& messages, const std::string& error);

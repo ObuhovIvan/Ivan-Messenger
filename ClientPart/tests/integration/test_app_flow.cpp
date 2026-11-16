@@ -154,6 +154,26 @@ TEST_F(AppFlowTest, ReconnectRestoresConnectionWithToken) {
     EXPECT_EQ((*request)["token"], "conn-1");
 }
 
+TEST_F(AppFlowTest, ReconnectFallsBackToSessionTokenWhenConnectionTokenIsGone) {
+    connect();
+    login();
+    QSignalSpy finished(controller_.get(), &AppController::resumeSessionFinished);
+
+    server_.dropClient();
+    ASSERT_TRUE(server_.waitForClient(5000));
+    ASSERT_TRUE(server_.waitForPacket("resumeConnectionRequest"));
+    server_.send(protocol::resumeConnectionResponse(false));
+
+    const auto request = server_.waitForPacket("resumeSessionRequest");
+    ASSERT_TRUE(request.has_value());
+    EXPECT_EQ((*request)["token"], "sess-1");
+
+    server_.send(protocol::resumeSessionResponse(true, "conn-2"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return finished.count() == 1; }, 5000));
+    EXPECT_TRUE(finished.at(0).at(0).toBool());
+    EXPECT_EQ(state_->getConnectionToken(), "conn-2");
+}
+
 TEST_F(AppFlowTest, MessageFromUnknownDialogRefreshesDialogList) {
     connect();
     login();

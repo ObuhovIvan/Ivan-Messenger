@@ -152,6 +152,7 @@ void Handler::onResumeConnectionResponse(const bool success) {
         emit S_ResumeConnectionSuccess();
     } else {
         qCWarning(logAuth) << "Ответ сервера: Отклонен запрос на восстановление соединения";
+        emit S_ResumeConnectionFailed();
     }
 }
 
