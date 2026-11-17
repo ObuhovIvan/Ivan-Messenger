@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QImageReader>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -491,4 +492,15 @@ TEST_F(FileTransferTest, SaveAsCopiesDownloadedFile) {
     QFile file(target);
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     EXPECT_EQ(file.readAll(), bytes);
+}
+
+TEST(FileKindTest, OnlyDecodableImagesGetPreview) {
+    EXPECT_EQ(FileTransferManager::kindForMime("image/png"), MessageType::Image);
+    EXPECT_EQ(FileTransferManager::kindForMime("image/jpeg"), MessageType::Image);
+    EXPECT_EQ(FileTransferManager::kindForMime("image/svg+xml"), MessageType::File);
+    EXPECT_EQ(FileTransferManager::kindForMime("image/x-made-up"), MessageType::File);
+    EXPECT_EQ(FileTransferManager::kindForMime("application/pdf"), MessageType::File);
+
+    const bool webp = QImageReader::supportedMimeTypes().contains("image/webp");
+    EXPECT_EQ(FileTransferManager::kindForMime("image/webp"), webp ? MessageType::Image : MessageType::File);
 }

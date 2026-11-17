@@ -8,6 +8,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QImageReader>
+#include <QSet>
 #include <QMimeDatabase>
 #include <QStandardPaths>
 #include <QtConcurrent/QtConcurrentRun>
@@ -80,10 +82,15 @@ QUrl FileTransferManager::urlForPath(const QString& path) {
 }
 
 MessageType FileTransferManager::kindForMime(const QString& mime) {
-    static const QStringList previewable = {
-        QStringLiteral("image/png"), QStringLiteral("image/jpeg"), QStringLiteral("image/gif"),
-        QStringLiteral("image/webp"), QStringLiteral("image/bmp")
-    };
+    static const QSet<QString> previewable = [] {
+        QSet<QString> result;
+        for (const auto& type : QImageReader::supportedMimeTypes()) {
+            const QString name = QString::fromLatin1(type);
+            if (name.startsWith(QStringLiteral("image/")) && name != QStringLiteral("image/svg+xml"))
+                result.insert(name);
+        }
+        return result;
+    }();
     return previewable.contains(mime) ? MessageType::Image : MessageType::File;
 }
 
