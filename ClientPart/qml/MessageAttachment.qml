@@ -26,9 +26,12 @@ Item {
     readonly property bool ready: fstate.state === "ready"
     readonly property bool downloading: fstate.state === "downloading"
     readonly property bool failed: fstate.state === "error"
+    readonly property bool previewBroken: kind === "image" && preview.status === Image.Error
+    readonly property string shownKind: previewBroken ? "file" : kind
 
     signal imageClicked(string url, var fileId, string name)
     signal playToggled(var fileId, string url)
+    signal menuRequested(real x, real y)
 
     function refresh() {
         fstate = fileTransfer.fileState(fileId);
@@ -36,7 +39,7 @@ Item {
 
     function formatSize(bytes) {
         if (bytes < 1024)
-            return bytes + " Б";
+            return Math.round(bytes) + " Б";
         if (bytes < 1024 * 1024)
             return (bytes / 1024).toFixed(1) + " КБ";
         return (bytes / 1024 / 1024).toFixed(1) + " МБ";
@@ -49,9 +52,9 @@ Item {
 
     function activate() {
         if (ready) {
-            if (kind === "image")
+            if (shownKind === "image")
                 imageClicked(fstate.url, fileId, fileName);
-            else if (kind === "voice")
+            else if (shownKind === "voice")
                 playToggled(fileId, fstate.url);
             else
                 fileTransfer.openFile(fileId);
@@ -60,8 +63,20 @@ Item {
         }
     }
 
-    implicitWidth: kind === "image" ? imageBox.width : (kind === "voice" ? voiceRow.width : fileRow.width)
-    implicitHeight: kind === "image" ? imageBox.height : (kind === "voice" ? voiceRow.height : fileRow.height)
+    function actionGlyph() {
+        if (downloading)
+            return "";
+        if (failed)
+            return "⟳";
+        if (!ready)
+            return "⬇";
+        if (shownKind === "voice")
+            return playing ? "⏸" : "▶";
+        return "📄";
+    }
+
+    implicitWidth: shownKind === "image" ? imageBox.width : (shownKind === "voice" ? voiceRow.width : fileRow.width)
+    implicitHeight: shownKind === "image" ? imageBox.height : (shownKind === "voice" ? voiceRow.height : fileRow.height)
 
     Component.onCompleted: {
         refresh();
@@ -77,9 +92,55 @@ Item {
         }
     }
 
+    component ActionArea: MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton) {
+                const p = mapToItem(root, mouse.x, mouse.y);
+                root.menuRequested(p.x, p.y);
+            } else {
+                root.activate();
+            }
+        }
+        onPressAndHold: mouse => {
+            const p = mapToItem(root, mouse.x, mouse.y);
+            root.menuRequested(p.x, p.y);
+        }
+    }
+
+    component RoundAction: Rectangle {
+        property real diameter: 44
+
+        Layout.preferredWidth: diameter
+        Layout.preferredHeight: diameter
+        radius: diameter / 2
+        color: root.isMine ? "#1D4ED8" : "#3B82F6"
+
+        Icon {
+            visible: !root.downloading
+            anchors.centerIn: parent
+            glyph: root.actionGlyph()
+            color: "#FFFFFF"
+            size: parent.diameter * 0.45
+        }
+
+        Text {
+            visible: root.downloading
+            anchors.centerIn: parent
+            text: Math.round(root.fstate.progress * 100) + "%"
+            color: "#FFFFFF"
+            font.pixelSize: 12
+            font.bold: true
+        }
+
+        ActionArea {}
+    }
+
     Rectangle {
         id: imageBox
-        visible: root.kind === "image"
+        visible: root.shownKind === "image"
         width: Math.min(root.maxWidth, 300)
         height: preview.status === Image.Ready && preview.implicitWidth > 0 ? Math.min(width * preview.implicitHeight / preview.implicitWidth, 360) : 180
         radius: 10
@@ -100,15 +161,24 @@ Item {
             anchors.centerIn: parent
             spacing: 6
 
-            Text {
+            Icon {
+                visible: !root.downloading
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.failed ? "⟳" : (root.downloading ? Math.round(root.fstate.progress * 100) + "%" : "🖼")
+                glyph: root.failed ? "⟳" : "🖼"
                 color: "#E4E4E7"
-                font.pixelSize: 26
+                size: 32
             }
             Text {
+                visible: root.downloading
                 anchors.horizontalCenter: parent.horizontalCenter
+                text: Math.round(root.fstate.progress * 100) + "%"
+                color: "#E4E4E7"
+                font.pixelSize: 18
+                font.bold: true
+            }
+            Text {
                 visible: root.failed
+                anchors.horizontalCenter: parent.horizontalCenter
                 text: "Нажмите, чтобы повторить"
                 color: "#E4E4E7"
                 font.pixelSize: 12
@@ -124,39 +194,16 @@ Item {
             color: "#3B82F6"
         }
 
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.activate()
-        }
+        ActionArea {}
     }
 
     RowLayout {
         id: fileRow
-        visible: root.kind === "file"
+        visible: root.shownKind === "file"
         width: Math.min(root.maxWidth, 280)
         spacing: 10
 
-        Rectangle {
-            Layout.preferredWidth: 44
-            Layout.preferredHeight: 44
-            radius: 22
-            color: root.isMine ? "#1D4ED8" : "#3F3F46"
-
-            Text {
-                anchors.centerIn: parent
-                text: root.ready ? "📄" : (root.downloading ? Math.round(root.fstate.progress * 100) + "%" : (root.failed ? "⟳" : "⬇"))
-                color: "#F4F4F5"
-                font.pixelSize: root.downloading ? 12 : 20
-                font.bold: root.downloading
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.activate()
-            }
-        }
+        RoundAction {}
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -173,7 +220,7 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: root.failed ? root.fstate.error : (root.downloading ? "Скачивание · " + root.formatSize(root.fileSize * root.fstate.progress) + " из " + root.formatSize(root.fileSize) : root.formatSize(root.fileSize) + (root.ready ? " · Открыть" : ""))
+                text: root.failed ? root.fstate.error : (root.downloading ? "Скачивание · " + root.formatSize(root.fileSize * root.fstate.progress) + " из " + root.formatSize(root.fileSize) : root.formatSize(root.fileSize) + (root.ready ? " · Открыть" : " · Скачать"))
                 color: root.failed ? "#FCA5A5" : (root.isMine ? "#DBEAFE" : "#A1A1AA")
                 font.pixelSize: 12
                 elide: Text.ElideRight
@@ -183,28 +230,12 @@ Item {
 
     RowLayout {
         id: voiceRow
-        visible: root.kind === "voice"
+        visible: root.shownKind === "voice"
         width: Math.min(root.maxWidth, 240)
         spacing: 10
 
-        Rectangle {
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
-            radius: 20
-            color: root.isMine ? "#1D4ED8" : "#3B82F6"
-
-            Text {
-                anchors.centerIn: parent
-                text: root.ready ? (root.playing ? "⏸" : "▶") : (root.failed ? "⟳" : (root.downloading ? "…" : "⬇"))
-                color: "#FFFFFF"
-                font.pixelSize: 16
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.activate()
-            }
+        RoundAction {
+            diameter: 40
         }
 
         ColumnLayout {

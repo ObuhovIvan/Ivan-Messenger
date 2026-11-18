@@ -13,7 +13,7 @@ Rectangle {
     property var targetMsgId: 0
     property string targetPreview: ""
 
-    readonly property bool hasContent: input.text.trim() !== "" || attachModel.count > 0
+    readonly property bool hasContent: (input.text + input.preeditText).trim() !== "" || attachModel.count > 0
 
     signal sendRequested(string text, var attachments, var replyToId, var editMsgId)
     signal attachRequested(Item anchorItem)
@@ -79,6 +79,7 @@ Rectangle {
     }
 
     function clear() {
+        Qt.inputMethod.reset();
         input.text = "";
         attachModel.clear();
         mode = "";
@@ -96,7 +97,10 @@ Rectangle {
     }
 
     function send() {
-        if (!hasContent)
+        const typed = input.text + input.preeditText;
+        Qt.inputMethod.commit();
+        const text = (input.text.trim() !== "" ? input.text : typed).trim();
+        if (text === "" && attachModel.count === 0)
             return;
         const attachments = [];
         for (let i = 0; i < attachModel.count; ++i) {
@@ -107,7 +111,7 @@ Rectangle {
                 kind: a.kind
             });
         }
-        sendRequested(input.text.trim(), attachments, mode === "reply" ? targetMsgId : 0, mode === "edit" ? targetMsgId : 0);
+        sendRequested(text, attachments, mode === "reply" ? targetMsgId : 0, mode === "edit" ? targetMsgId : 0);
     }
 
     implicitHeight: column.implicitHeight + 16
@@ -129,10 +133,10 @@ Rectangle {
             Layout.leftMargin: 4
             spacing: 10
 
-            Text {
-                text: composer.mode === "edit" ? "✎" : "↩"
+            Icon {
+                glyph: composer.mode === "edit" ? "✎" : "↩"
                 color: "#3B82F6"
-                font.pixelSize: 20
+                size: 20
             }
 
             Rectangle {
@@ -201,9 +205,10 @@ Rectangle {
                     anchors.rightMargin: 4
                     spacing: 8
 
-                    Text {
-                        text: chip.kind === "image" ? "🖼" : (chip.kind === "video" ? "🎬" : "📄")
-                        font.pixelSize: 20
+                    Icon {
+                        glyph: chip.kind === "image" ? "🖼" : (chip.kind === "video" ? "🎬" : "📄")
+                        color: "#A1A1AA"
+                        size: 20
                     }
                     Text {
                         text: chip.name

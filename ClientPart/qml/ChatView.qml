@@ -164,10 +164,11 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 12
 
-        Text {
+        Icon {
             Layout.alignment: Qt.AlignHCenter
-            text: "💬"
-            font.pixelSize: 56
+            glyph: "💬"
+            color: "#52525B"
+            size: 64
         }
         Text {
             Layout.alignment: Qt.AlignHCenter
@@ -354,6 +355,10 @@ Rectangle {
                                 playProgress: voicePlayer.fileId === row.fileId && voicePlayer.duration > 0 ? voicePlayer.position / voicePlayer.duration : 0
                                 onImageClicked: (url, id, name) => imageViewer.show(url, id, name)
                                 onPlayToggled: (id, url) => root.toggleVoice(id, url)
+                                onMenuRequested: (x, y) => {
+                                    const p = attachment.mapToItem(bubble, x, y);
+                                    root.openMessageMenu(row, bubble, p.x, p.y);
+                                }
                             }
 
                             Text {
@@ -378,6 +383,7 @@ Rectangle {
 
                         MouseArea {
                             id: bubbleMouse
+                            z: -1
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPressAndHold: mouse => root.openMessageMenu(row, bubble, mouse.x, mouse.y)
@@ -394,7 +400,7 @@ Rectangle {
                 visible: msgModel.count === 0
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
-                text: "Сообщений пока нет\nНапишите первым 👋"
+                text: "Сообщений пока нет\nНапишите первым"
                 color: "#71717A"
                 font.pixelSize: 15
             }
