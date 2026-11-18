@@ -23,5 +23,7 @@
         <file>qml/MessageAttachment.qml</file>
         <file>qml/ImageViewer.qml</file>
         <file>qml/UploadsPanel.qml</file>
+        <file>qml/Icon.qml</file>
+        <file>qml/Icons.js</file>
     </qresource>
 </RCC>

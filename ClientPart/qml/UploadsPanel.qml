@@ -55,9 +55,10 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 10
 
-                Text {
-                    text: row.modelData.kind === "image" ? "🖼" : (row.modelData.kind === "voice" ? "🎤" : "📄")
-                    font.pixelSize: 20
+                Icon {
+                    glyph: row.modelData.kind === "image" ? "🖼" : (row.modelData.kind === "voice" ? "🎤" : "📄")
+                    color: "#A1A1AA"
+                    size: 20
                 }
 
                 ColumnLayout {

@@ -21,12 +21,16 @@ MenuItem {
     contentItem: RowLayout {
         spacing: 12
 
-        Text {
-            text: item.glyph
-            font.pixelSize: 16
-            color: item.destructive ? "#EF4444" : "#A1A1AA"
+        Item {
             Layout.preferredWidth: 20
-            horizontalAlignment: Text.AlignHCenter
+            Layout.preferredHeight: 20
+
+            Icon {
+                anchors.centerIn: parent
+                glyph: item.glyph
+                size: 18
+                color: item.destructive ? "#EF4444" : "#A1A1AA"
+            }
         }
 
         Text {

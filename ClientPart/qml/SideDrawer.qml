@@ -25,12 +25,16 @@ Drawer {
         contentItem: RowLayout {
             spacing: 16
 
-            Text {
-                text: item.glyph
-                font.pixelSize: 18
-                color: item.destructive ? "#EF4444" : "#A1A1AA"
+            Item {
                 Layout.preferredWidth: 24
-                horizontalAlignment: Text.AlignHCenter
+                Layout.preferredHeight: 24
+
+                Icon {
+                    anchors.centerIn: parent
+                    glyph: item.glyph
+                    size: 20
+                    color: item.destructive ? "#EF4444" : "#A1A1AA"
+                }
             }
             Text {
                 text: item.text
