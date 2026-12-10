@@ -81,6 +81,13 @@ ApplicationWindow {
     }
 
     Connections {
+        target: fileTransfer
+        function onTransferError(message) {
+            root.showToast(message);
+        }
+    }
+
+    Connections {
         target: appController
         function onResumeSessionFinished(success) {
             if (!success) {

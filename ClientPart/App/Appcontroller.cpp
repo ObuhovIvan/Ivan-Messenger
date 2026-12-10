@@ -57,6 +57,14 @@ AppController::AppController(Router* router, AppState* state, Handler* handler, 
         startPing();
     });
 
+    connect(handler_, &Handler::S_ResumeConnectionFailed, this, [this](){
+        state_->setConnectionToken("");
+        if (state_->hasSession()) {
+            qCInfo(logAuth) << "Токен соединения недействителен. Восстановление по токену сессии";
+            router_->resumeSessionRequest(state_->getSessionToken().toStdString());
+        }
+    });
+
     connect(handler_, &Handler::S_ResumeSessionResponse, this, [this](const bool success, const std::string& token){
         if (success) {
             qCInfo(logAuth) << "Сессия успешно восстановлена";

@@ -215,9 +215,35 @@ QVariantList DialogManager::messagesForQml(qint64 dialogId) const {
     for (auto rit = messages.rbegin(); rit != messages.rend(); ++rit) {
         QVariantMap m;
         m["msgId"] = static_cast<qlonglong>(rit->id);
-        m["messageText"] = QString::fromStdString(rit->getPreview());
         m["isMine"] = rit->sender_id == myId;
         m["timestamp"] = static_cast<qlonglong>(rit->created_at_ms);
+        m["kind"] = QStringLiteral("text");
+        m["messageText"] = QString();
+        m["fileId"] = qlonglong{0};
+        m["fileName"] = QString();
+        m["fileSize"] = 0.0;
+        m["mimeType"] = QString();
+        m["durationSec"] = 0;
+
+        std::visit([&m, type = rit->type]<typename T0>(const T0& content) {
+            using T = std::decay_t<T0>;
+            if constexpr (std::is_same_v<T, TextContent>) {
+                m["messageText"] = QString::fromStdString(content.text);
+            } else if constexpr (std::is_same_v<T, MediaContent>) {
+                m["kind"] = type == MessageType::Image ? QStringLiteral("image") : QStringLiteral("file");
+                m["messageText"] = QString::fromStdString(content.caption);
+                m["fileId"] = static_cast<qlonglong>(content.file_id);
+                m["fileName"] = QString::fromStdString(content.filename);
+                m["fileSize"] = static_cast<double>(content.size_bytes);
+                m["mimeType"] = QString::fromStdString(content.mime_type);
+            } else if constexpr (std::is_same_v<T, VoiceContent>) {
+                m["kind"] = QStringLiteral("voice");
+                m["fileId"] = static_cast<qlonglong>(content.file_id);
+                m["fileSize"] = static_cast<double>(content.size_bytes);
+                m["durationSec"] = static_cast<int>(content.duration_sec);
+            }
+        }, rit->payload);
+
         result.append(m);
     }
     return result;

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtMultimedia
 
 Rectangle {
     id: root
@@ -11,6 +12,8 @@ Rectangle {
     property string currentChatName: "Выберите чат"
     property bool isMobile: false
     property string peerStatus: ""
+
+    property var voiceDialogId: 0
 
     signal backRequested
 
@@ -56,16 +59,37 @@ Rectangle {
             todo("Редактирование сообщений");
             return;
         }
-        if (attachments.length > 0) {
-            todo("Отправка файлов");
-            return;
-        }
         if (replyToId) {
             todo("Ответы на сообщения");
             return;
         }
+        if (attachments.length > 0) {
+            fileTransfer.sendFiles(currentChatId, attachments.map(a => a.url), text);
+            composer.clear();
+            return;
+        }
         appController.sendText(currentChatId, text);
         composer.clear();
+    }
+
+    function startVoice() {
+        if (currentChatId === 0)
+            return;
+        voiceDialogId = currentChatId;
+        voiceRecorder.start();
+    }
+
+    function toggleVoice(fileId, url) {
+        if (voicePlayer.fileId === fileId && voicePlayer.playbackState === MediaPlayer.PlayingState) {
+            voicePlayer.pause();
+            return;
+        }
+        if (voicePlayer.fileId !== fileId) {
+            voicePlayer.stop();
+            voicePlayer.fileId = fileId;
+            voicePlayer.source = url;
+        }
+        voicePlayer.play();
     }
 
     function handleAttachment(kind) {
@@ -110,15 +134,41 @@ Rectangle {
         }
     }
 
+    Connections {
+        target: voiceRecorder
+        function onFinished(path, durationSec) {
+            if (root.voiceDialogId !== 0)
+                fileTransfer.sendVoice(root.voiceDialogId, path, durationSec);
+            root.voiceDialogId = 0;
+        }
+        function onFailed(message) {
+            root.voiceDialogId = 0;
+            ApplicationWindow.window.showToast(message);
+        }
+    }
+
+    MediaPlayer {
+        id: voicePlayer
+        property var fileId: 0
+        audioOutput: AudioOutput {}
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.EndOfMedia) {
+                stop();
+                fileId = 0;
+            }
+        }
+    }
+
     ColumnLayout {
         visible: root.currentChatId === 0
         anchors.centerIn: parent
         spacing: 12
 
-        Text {
+        Icon {
             Layout.alignment: Qt.AlignHCenter
-            text: "💬"
-            font.pixelSize: 56
+            glyph: "💬"
+            color: "#52525B"
+            size: 64
         }
         Text {
             Layout.alignment: Qt.AlignHCenter
@@ -239,6 +289,11 @@ Rectangle {
                     required property string messageText
                     required property bool isMine
                     required property var timestamp
+                    required property string kind
+                    required property var fileId
+                    required property string fileName
+                    required property real fileSize
+                    required property int durationSec
 
                     readonly property bool showDate: index + 1 >= msgModel.count || !root.sameDay(msgModel.get(index + 1).timestamp, timestamp)
 
@@ -272,7 +327,7 @@ Rectangle {
                         readonly property real maxWidth: Math.min(messagesView.width * 0.78, 520)
 
                         x: row.isMine ? parent.width - width : 0
-                        width: Math.max(msgText.width, meta.implicitWidth) + 24
+                        width: Math.max(msgText.visible ? msgText.width : 0, attachment.visible ? attachment.implicitWidth : 0, meta.implicitWidth) + 24
                         height: bubbleColumn.implicitHeight + 16
                         radius: 14
                         color: bubbleMouse.pressed ? (row.isMine ? "#2563EB" : "#3F3F46") : (row.isMine ? "#3B82F6" : "#27272A")
@@ -284,10 +339,31 @@ Rectangle {
                             anchors.top: parent.top
                             anchors.margins: 12
                             anchors.topMargin: 8
-                            spacing: 2
+                            spacing: 6
+
+                            MessageAttachment {
+                                id: attachment
+                                visible: row.kind !== "text"
+                                kind: row.kind === "text" ? "file" : row.kind
+                                fileId: row.fileId
+                                fileName: row.fileName
+                                fileSize: row.fileSize
+                                durationSec: row.durationSec
+                                isMine: row.isMine
+                                maxWidth: bubble.maxWidth - 24
+                                playing: voicePlayer.fileId === row.fileId && voicePlayer.playbackState === MediaPlayer.PlayingState
+                                playProgress: voicePlayer.fileId === row.fileId && voicePlayer.duration > 0 ? voicePlayer.position / voicePlayer.duration : 0
+                                onImageClicked: (url, id, name) => imageViewer.show(url, id, name)
+                                onPlayToggled: (id, url) => root.toggleVoice(id, url)
+                                onMenuRequested: (x, y) => {
+                                    const p = attachment.mapToItem(bubble, x, y);
+                                    root.openMessageMenu(row, bubble, p.x, p.y);
+                                }
+                            }
 
                             Text {
                                 id: msgText
+                                visible: row.messageText !== ""
                                 text: row.messageText
                                 textFormat: Text.PlainText
                                 color: "#F4F4F5"
@@ -307,6 +383,7 @@ Rectangle {
 
                         MouseArea {
                             id: bubbleMouse
+                            z: -1
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPressAndHold: mouse => root.openMessageMenu(row, bubble, mouse.x, mouse.y)
@@ -323,7 +400,7 @@ Rectangle {
                 visible: msgModel.count === 0
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
-                text: "Сообщений пока нет\nНапишите первым 👋"
+                text: "Сообщений пока нет\nНапишите первым"
                 color: "#71717A"
                 font.pixelSize: 15
             }
@@ -371,14 +448,23 @@ Rectangle {
             }
         }
 
+        UploadsPanel {
+            Layout.fillWidth: true
+            dialogId: root.currentChatId
+        }
+
         MessageComposer {
             id: composer
             Layout.fillWidth: true
             isMobile: root.isMobile
+            recording: voiceRecorder.recording
+            recordingMs: voiceRecorder.durationMs
             onSendRequested: (text, attachments, replyToId, editMsgId) => root.handleSend(text, attachments, replyToId, editMsgId)
             onAttachRequested: anchorItem => attachmentSheet.openAt(anchorItem)
             onEmojiRequested: anchorItem => emojiPanel.openAt(anchorItem)
-            onVoiceRequested: root.todo("Голосовые сообщения")
+            onVoiceRequested: root.startVoice()
+            onVoiceStopRequested: voiceRecorder.stop()
+            onVoiceCancelRequested: voiceRecorder.cancel()
         }
     }
 
@@ -394,6 +480,22 @@ Rectangle {
         onEmojiPicked: emoji => composer.insertText(emoji)
         onStickersRequested: root.todo("Стикеры")
         onGifRequested: root.todo("GIF")
+    }
+
+    ImageViewer {
+        id: imageViewer
+        isMobile: root.isMobile
+    }
+
+    FileDialog {
+        id: saveAsDialog
+        title: "Сохранить файл"
+        fileMode: FileDialog.SaveFile
+        currentFile: root.menuMsgFileName
+        onAccepted: {
+            if (fileTransfer.saveFileAs(root.menuMsgFileId, selectedFile))
+                ApplicationWindow.window.showToast("Файл сохранён");
+        }
     }
 
     FileDialog {
@@ -495,11 +597,17 @@ Rectangle {
     property var menuMsgId: 0
     property string menuMsgText: ""
     property bool menuMsgMine: false
+    property var menuMsgFileId: 0
+    property string menuMsgFileName: ""
+    property string menuMsgKind: "text"
 
     function openMessageMenu(row, bubble, x, y) {
         menuMsgId = row.msgId;
-        menuMsgText = row.messageText;
+        menuMsgText = row.messageText !== "" ? row.messageText : row.fileName;
         menuMsgMine = row.isMine;
+        menuMsgFileId = row.fileId;
+        menuMsgFileName = row.fileName;
+        menuMsgKind = row.kind;
         messageMenu.popup(bubble, x, y);
     }
 
@@ -512,9 +620,29 @@ Rectangle {
             onTriggered: composer.startReply(root.menuMsgId, root.menuMsgText)
         }
         AppMenuItem {
+            visible: root.menuMsgText !== ""
             glyph: "📋"
             text: "Копировать"
             onTriggered: root.copyToClipboard(root.menuMsgText)
+        }
+        AppMenuItem {
+            visible: root.menuMsgKind === "file" || root.menuMsgKind === "image"
+            glyph: "📂"
+            text: "Открыть"
+            onTriggered: fileTransfer.openFile(root.menuMsgFileId)
+        }
+        AppMenuItem {
+            visible: !root.isMobile && (root.menuMsgKind === "file" || root.menuMsgKind === "image")
+            glyph: "💾"
+            text: "Сохранить как…"
+            onTriggered: {
+                if (fileTransfer.fileState(root.menuMsgFileId).state === "ready")
+                    saveAsDialog.open();
+                else {
+                    fileTransfer.download(root.menuMsgFileId);
+                    ApplicationWindow.window.showToast("Файл скачивается, попробуйте через минуту");
+                }
+            }
         }
         AppMenuItem {
             visible: root.menuMsgMine

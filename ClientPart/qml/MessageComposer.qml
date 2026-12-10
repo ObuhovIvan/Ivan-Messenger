@@ -8,15 +8,24 @@ Rectangle {
     property bool isMobile: false
 
     property string mode: ""
+    property bool recording: false
+    property int recordingMs: 0
     property var targetMsgId: 0
     property string targetPreview: ""
 
-    readonly property bool hasContent: input.text.trim() !== "" || attachModel.count > 0
+    readonly property bool hasContent: (input.text + input.preeditText).trim() !== "" || attachModel.count > 0
 
     signal sendRequested(string text, var attachments, var replyToId, var editMsgId)
     signal attachRequested(Item anchorItem)
     signal emojiRequested(Item anchorItem)
     signal voiceRequested
+    signal voiceStopRequested
+    signal voiceCancelRequested
+
+    function formatRecording(ms) {
+        const s = Math.floor(ms / 1000);
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
 
     function startReply(msgId, preview) {
         mode = "reply";
@@ -70,6 +79,7 @@ Rectangle {
     }
 
     function clear() {
+        Qt.inputMethod.reset();
         input.text = "";
         attachModel.clear();
         mode = "";
@@ -87,7 +97,10 @@ Rectangle {
     }
 
     function send() {
-        if (!hasContent)
+        const typed = input.text + input.preeditText;
+        Qt.inputMethod.commit();
+        const text = (input.text.trim() !== "" ? input.text : typed).trim();
+        if (text === "" && attachModel.count === 0)
             return;
         const attachments = [];
         for (let i = 0; i < attachModel.count; ++i) {
@@ -98,7 +111,7 @@ Rectangle {
                 kind: a.kind
             });
         }
-        sendRequested(input.text.trim(), attachments, mode === "reply" ? targetMsgId : 0, mode === "edit" ? targetMsgId : 0);
+        sendRequested(text, attachments, mode === "reply" ? targetMsgId : 0, mode === "edit" ? targetMsgId : 0);
     }
 
     implicitHeight: column.implicitHeight + 16
@@ -120,10 +133,10 @@ Rectangle {
             Layout.leftMargin: 4
             spacing: 10
 
-            Text {
-                text: composer.mode === "edit" ? "✎" : "↩"
+            Icon {
+                glyph: composer.mode === "edit" ? "✎" : "↩"
                 color: "#3B82F6"
-                font.pixelSize: 20
+                size: 20
             }
 
             Rectangle {
@@ -192,9 +205,10 @@ Rectangle {
                     anchors.rightMargin: 4
                     spacing: 8
 
-                    Text {
-                        text: chip.kind === "image" ? "🖼" : (chip.kind === "video" ? "🎬" : "📄")
-                        font.pixelSize: 20
+                    Icon {
+                        glyph: chip.kind === "image" ? "🖼" : (chip.kind === "video" ? "🎬" : "📄")
+                        color: "#A1A1AA"
+                        size: 20
                     }
                     Text {
                         text: chip.name
@@ -220,8 +234,68 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 6
 
+            Rectangle {
+                visible: composer.recording
+                Layout.fillWidth: true
+                Layout.preferredHeight: 44
+                radius: 22
+                color: "#18181B"
+                border.color: "#EF4444"
+                border.width: 1
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 4
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
+                        radius: 5
+                        color: "#EF4444"
+
+                        SequentialAnimation on opacity {
+                            running: composer.recording
+                            loops: Animation.Infinite
+                            NumberAnimation {
+                                to: 0.2
+                                duration: 600
+                            }
+                            NumberAnimation {
+                                to: 1
+                                duration: 600
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: composer.formatRecording(composer.recordingMs)
+                        color: "#F4F4F5"
+                        font.pixelSize: 15
+                        font.family: "monospace"
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Запись голосового…"
+                        color: "#A1A1AA"
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                    }
+
+                    IconButton {
+                        glyph: "🗑"
+                        glyphSize: 16
+                        tip: "Отменить запись"
+                        onClicked: composer.voiceCancelRequested()
+                    }
+                }
+            }
+
             IconButton {
                 id: attachButton
+                visible: !composer.recording
                 Layout.alignment: Qt.AlignBottom
                 implicitWidth: 44
                 implicitHeight: 44
@@ -232,6 +306,7 @@ Rectangle {
             }
 
             Rectangle {
+                visible: !composer.recording
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(Math.max(44, input.implicitHeight), 140)
                 radius: 22
@@ -287,15 +362,17 @@ Rectangle {
                 Layout.alignment: Qt.AlignBottom
                 implicitWidth: 44
                 implicitHeight: 44
-                glyph: composer.hasContent ? (composer.mode === "edit" ? "✓" : "➤") : "🎤"
+                glyph: composer.recording || composer.hasContent ? (composer.mode === "edit" ? "✓" : "➤") : "🎤"
                 glyphColor: "#FFFFFF"
-                glyphSize: composer.hasContent ? 20 : 18
+                glyphSize: composer.recording || composer.hasContent ? 20 : 18
                 bgColor: "#3B82F6"
                 hoverColor: "#2563EB"
                 pressedColor: "#1D4ED8"
-                tip: composer.hasContent ? "Отправить" : "Голосовое сообщение"
+                tip: composer.recording ? "Отправить голосовое" : (composer.hasContent ? "Отправить" : "Голосовое сообщение")
                 onClicked: {
-                    if (composer.hasContent)
+                    if (composer.recording)
+                        composer.voiceStopRequested();
+                    else if (composer.hasContent)
                         composer.send();
                     else
                         composer.voiceRequested();

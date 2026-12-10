@@ -178,14 +178,17 @@ TEST_F(ClientHandlerTest, ResumeSessionReportsBothOutcomes) {
     EXPECT_FALSE(spy.at(1).at(0).toBool());
 }
 
-TEST_F(ClientHandlerTest, ResumeConnectionSignalsOnlySuccess) {
-    QSignalSpy spy(&handler_, &Handler::S_ResumeConnectionSuccess);
+TEST_F(ClientHandlerTest, ResumeConnectionSignalsSuccessAndFailureSeparately) {
+    QSignalSpy ok(&handler_, &Handler::S_ResumeConnectionSuccess);
+    QSignalSpy failed(&handler_, &Handler::S_ResumeConnectionFailed);
 
     receive(protocol::resumeConnectionResponse(false));
-    EXPECT_EQ(spy.count(), 0);
+    EXPECT_EQ(ok.count(), 0);
+    EXPECT_EQ(failed.count(), 1);
 
     receive(protocol::resumeConnectionResponse(true));
-    EXPECT_EQ(spy.count(), 1);
+    EXPECT_EQ(ok.count(), 1);
+    EXPECT_EQ(failed.count(), 1);
 }
 
 TEST_F(ClientHandlerTest, ServerErrorDoesNotEmitBusinessSignals) {
@@ -208,4 +211,99 @@ TEST_F(ClientHandlerTest, MalformedPacketsAreIgnored) {
         receive(packet);
 
     EXPECT_EQ(message.count(), 0);
+}
+
+TEST_F(ClientHandlerTest, FileUploadInitResponse) {
+    QSignalSpy spy(&handler_, &Handler::S_FileUploadInit);
+
+    receive(protocol::fileUploadInitResponse(true, 42, 262144));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_TRUE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<qint64>(spy, 1), 42);
+    EXPECT_EQ(arg<quint64>(spy, 2), 262144u);
+}
+
+TEST_F(ClientHandlerTest, FileUploadInitFailureCarriesReason) {
+    QSignalSpy spy(&handler_, &Handler::S_FileUploadInit);
+
+    receive(protocol::fileUploadInitResponse(false, 0, 0, "File too large (max 100MB)"));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_FALSE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<std::string>(spy, 3), "File too large (max 100MB)");
+}
+
+TEST_F(ClientHandlerTest, FileUploadStatusResponse) {
+    QSignalSpy spy(&handler_, &Handler::S_FileUploadStatus);
+
+    receive(protocol::fileUploadStatusResponse(true, 42, 1000, "uploading"));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_TRUE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<qint64>(spy, 1), 42);
+    EXPECT_EQ(arg<quint64>(spy, 2), 1000u);
+    EXPECT_EQ(arg<std::string>(spy, 3), "uploading");
+}
+
+TEST_F(ClientHandlerTest, FileChunkAck) {
+    QSignalSpy spy(&handler_, &Handler::S_FileChunkAck);
+
+    receive(protocol::fileChunkAck(true, 42, 500, true));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_TRUE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<qint64>(spy, 1), 42);
+    EXPECT_EQ(arg<quint64>(spy, 2), 500u);
+    EXPECT_TRUE(arg<bool>(spy, 3));
+}
+
+TEST_F(ClientHandlerTest, FileChunkAckOffsetMismatch) {
+    QSignalSpy spy(&handler_, &Handler::S_FileChunkAck);
+
+    receive(protocol::fileChunkAck(false, 42, 300, false, "Offset mismatch"));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_FALSE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<quint64>(spy, 2), 300u);
+    EXPECT_EQ(arg<std::string>(spy, 4), "Offset mismatch");
+}
+
+TEST_F(ClientHandlerTest, FileDownloadChunkIsDecoded) {
+    QSignalSpy spy(&handler_, &Handler::S_FileDownloadChunk);
+    const FileInfo info{.file_id = 42, .filename = "a.bin", .mime_type = "application/octet-stream",
+                        .kind = MessageType::File, .size_bytes = 6, .sha256 = std::string(64, 'a')};
+
+    receive(protocol::fileDownloadResponse(true, info, 2, std::string("\x00\x01\xFF", 3)));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_TRUE(arg<bool>(spy, 0));
+    const auto file = arg<FileInfo>(spy, 1);
+    EXPECT_EQ(file.file_id, 42);
+    EXPECT_EQ(file.filename, "a.bin");
+    EXPECT_EQ(file.size_bytes, 6u);
+    EXPECT_EQ(file.sha256, std::string(64, 'a'));
+    EXPECT_EQ(arg<quint64>(spy, 2), 2u);
+    EXPECT_EQ(arg<QByteArray>(spy, 3), QByteArray("\x00\x01\xFF", 3));
+}
+
+TEST_F(ClientHandlerTest, FileDownloadWithBrokenBase64IsReportedAsError) {
+    QSignalSpy spy(&handler_, &Handler::S_FileDownloadChunk);
+
+    receive(R"({"type":"fileDownloadResponse","success":true,"file_id":42,"offset":0,"data":"@@@"})");
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_FALSE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<std::string>(spy, 4), "Invalid base64 data");
+}
+
+TEST_F(ClientHandlerTest, FileDownloadFailure) {
+    QSignalSpy spy(&handler_, &Handler::S_FileDownloadChunk);
+
+    receive(protocol::fileDownloadResponse(false, FileInfo{.file_id = 9}, 0, "", "File not found"));
+
+    ASSERT_EQ(spy.count(), 1);
+    EXPECT_FALSE(arg<bool>(spy, 0));
+    EXPECT_EQ(arg<FileInfo>(spy, 1).file_id, 9);
+    EXPECT_EQ(arg<std::string>(spy, 4), "File not found");
 }

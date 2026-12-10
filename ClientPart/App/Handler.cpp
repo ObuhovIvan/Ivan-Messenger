@@ -47,6 +47,28 @@ Handler::Handler() {
         }
         onOpenDialogResponse(true, j.at("dialog_id").get<int64_t>(), j.at("peer").get<User>(), j.at("messages").get<std::vector<Message>>(), "");
     };
+
+    handlers_["fileUploadInitResponse"] = [this](const nlohmann::json& j) {
+        const bool success = j.at("success").get<bool>();
+        const std::string error = j.value("error", "");
+        if (!success)
+            qCWarning(logFiles) << "Сервер отклонил загрузку файла:" << QString::fromStdString(error);
+        emit S_FileUploadInit(success, j.value("file_id", int64_t{0}), j.value("offset", uint64_t{0}), error);
+    };
+
+    handlers_["fileUploadStatusResponse"] = [this](const nlohmann::json& j) {
+        emit S_FileUploadStatus(j.at("success").get<bool>(), j.value("file_id", int64_t{0}), j.value("offset", uint64_t{0}),
+                                j.value("status", ""), j.value("error", ""));
+    };
+
+    handlers_["fileChunkAck"] = [this](const nlohmann::json& j) {
+        emit S_FileChunkAck(j.at("success").get<bool>(), j.value("file_id", int64_t{0}), j.value("offset", uint64_t{0}),
+                            j.value("completed", false), j.value("error", ""));
+    };
+
+    handlers_["fileDownloadResponse"] = [this](const nlohmann::json& j) {
+        onFileDownloadResponse(j);
+    };
 }
 
 void Handler::handleMessage(std::string_view msg) {
@@ -130,6 +152,7 @@ void Handler::onResumeConnectionResponse(const bool success) {
         emit S_ResumeConnectionSuccess();
     } else {
         qCWarning(logAuth) << "Ответ сервера: Отклонен запрос на восстановление соединения";
+        emit S_ResumeConnectionFailed();
     }
 }
 
@@ -148,4 +171,33 @@ void Handler::onOpenDialogResponse(bool success, int64_t dialog_id, const User& 
     } else {
         emit S_DialogOpened(false, 0, User{}, {}, error);
     }
+}
+
+void Handler::onFileDownloadResponse(const nlohmann::json& j) {
+    FileInfo file;
+    file.file_id = j.value("file_id", int64_t{0});
+    file.filename = j.value("filename", "");
+    file.mime_type = j.value("mime_type", "");
+    file.kind = static_cast<MessageType>(j.value("kind", static_cast<uint8_t>(MessageType::File)));
+    file.size_bytes = j.value("size_bytes", uint64_t{0});
+    file.sha256 = j.value("sha256", "");
+
+    const uint64_t offset = j.value("offset", uint64_t{0});
+
+    if (!j.at("success").get<bool>()) {
+        const std::string error = j.value("error", "");
+        qCWarning(logFiles) << "Ошибка скачивания файла" << file.file_id << ":" << QString::fromStdString(error);
+        emit S_FileDownloadChunk(false, file, offset, {}, error);
+        return;
+    }
+
+    const auto data = base64::decode(j.value("data", ""));
+    if (!data) {
+        qCWarning(logFiles) << "Некорректный base64 в чанке файла" << file.file_id;
+        emit S_FileDownloadChunk(false, file, offset, {}, "Invalid base64 data");
+        return;
+    }
+
+    qCDebug(logFiles) << "Получен чанк файла" << file.file_id << "offset:" << offset << "размер:" << data->size();
+    emit S_FileDownloadChunk(true, file, offset, QByteArray(data->data(), static_cast<qsizetype>(data->size())), "");
 }

@@ -28,12 +28,16 @@ Rectangle {
         contentItem: RowLayout {
             spacing: 16
 
-            Text {
-                text: row.glyph
-                font.pixelSize: 20
-                color: row.destructive ? "#EF4444" : "#A1A1AA"
+            Item {
                 Layout.preferredWidth: 28
-                horizontalAlignment: Text.AlignHCenter
+                Layout.preferredHeight: 28
+
+                Icon {
+                    anchors.centerIn: parent
+                    glyph: row.glyph
+                    size: 22
+                    color: row.destructive ? "#EF4444" : "#A1A1AA"
+                }
             }
 
             ColumnLayout {
@@ -57,11 +61,11 @@ Rectangle {
                 }
             }
 
-            Text {
+            Icon {
                 visible: !row.destructive
-                text: "›"
+                glyph: "›"
                 color: "#52525B"
-                font.pixelSize: 22
+                size: 20
             }
         }
     }

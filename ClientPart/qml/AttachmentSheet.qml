@@ -106,10 +106,11 @@ Popup {
                             radius: 26
                             color: tile.modelData.color
 
-                            Text {
+                            Icon {
                                 anchors.centerIn: parent
-                                text: tile.modelData.glyph
-                                font.pixelSize: 24
+                                glyph: tile.modelData.glyph
+                                color: "#FFFFFF"
+                                size: 24
                             }
                         }
 

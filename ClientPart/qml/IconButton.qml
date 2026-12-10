@@ -27,12 +27,13 @@ AbstractButton {
         }
     }
 
-    contentItem: Text {
-        text: control.glyph
-        color: control.enabled ? control.glyphColor : "#52525B"
-        font.pixelSize: control.glyphSize
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+    contentItem: Item {
+        Icon {
+            anchors.centerIn: parent
+            glyph: control.glyph
+            color: control.enabled ? control.glyphColor : "#52525B"
+            size: control.glyphSize
+        }
     }
 
     ToolTip.visible: tip !== "" && hovered

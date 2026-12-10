@@ -28,3 +28,5 @@ AGENTS.md
 .codeium/
 .windsurfrules
 .github/copilot-instructions.md
+
+ServerPart/storage/

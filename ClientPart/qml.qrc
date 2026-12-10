@@ -20,5 +20,10 @@
         <file>qml/MessageComposer.qml</file>
         <file>qml/SideDrawer.qml</file>
         <file>qml/SettingsPage.qml</file>
+        <file>qml/MessageAttachment.qml</file>
+        <file>qml/ImageViewer.qml</file>
+        <file>qml/UploadsPanel.qml</file>
+        <file>qml/Icon.qml</file>
+        <file>qml/Icons.js</file>
     </qresource>
 </RCC>
